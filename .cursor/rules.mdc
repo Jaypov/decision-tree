@@ -1,0 +1,152 @@
+# Decision Tree/Workflow Engine Subsystem Rules
+
+## Project Overview
+This subsystem is part of a larger service and implements a decision tree/workflow hybrid engine that automates human decision-making processes. The engine routes domain objects through different execution paths based on analysis and external API calls.
+
+## What We've Built So Far
+
+### 1. **Type System with Perfect Intellisense**
+- **Discriminated Union Types**: `CreateDiscriminatedConfig<T>` creates type-safe configs where TypeScript knows exactly which routing keys are valid for each node
+- **Auto-generated Node Names**: Each node uses `this.constructor.name` for automatic naming (e.g., "IsLabeledNode", "UtxoRouterNode")
+- **Type Safety**: Compile-time validation of name-to-branches connection
+
+### 2. **Node Architecture**
+- **BaseNode Interface**: All nodes implement this with `name`, `description`, `routingKeys`, and `execute` method
+- **Specific Node Implementations**: 
+  - `IsLabeledNode`: Validates if addresses are labeled in product system (routing: labeled/not_labeled/terminate)
+  - `UtxoRouterNode`: Routes based on UTXO analysis risk level (routing: high_risk/medium_risk/low_risk/terminate)
+- **Each Node Defines Its Own Routing Keys**: Based on business logic, not generic pass/fail
+
+### 3. **Node Registry System**
+- **NodeRegistry Class**: Central registry for all available nodes
+- **Two Registration Methods**: 
+  - `register(name, node)`: Pre-instantiated nodes
+  - `registerConstructor(name, constructor)`: Lazy instantiation with dependency injection
+- **Automatic Caching**: Once instantiated, nodes are cached for performance
+
+### 4. **Configuration-Driven Workflow Building**
+```typescript
+// Example of the discriminated union in action
+const config: AnyDecisionNodeConfig = {
+    name: "IsLabeledNode", // TypeScript knows this is "IsLabeledNode"
+    branches: {
+        // TypeScript shows ONLY: labeled, not_labeled, terminate
+        labeled: "approved",
+        not_labeled: "flagged",
+        terminate: "error"
+        // high_risk: "something" // ❌ TypeScript error!
+    }
+};
+```
+
+## Current Architecture
+
+### Type System
+```typescript
+// Node type map for discriminated unions
+export type NodeTypeMap = {
+    "IsLabeledNode": IsLabeledNode;
+    "UtxoRouterNode": UtxoRouterNode;
+};
+
+// Discriminated union that maintains name-to-branches connection
+export type AnyDecisionNodeConfig = CreateDiscriminatedConfig<NodeTypeMap>;
+```
+
+### Node Structure
+```typescript
+export class IsLabeledNode implements BaseNode {
+    readonly name = this.constructor.name; // Auto-generated: "IsLabeledNode"
+    readonly description = "Check if address is labeled in product system";
+    readonly routingKeys = ["labeled", "not_labeled", "terminate"] as const;
+    
+    async execute(context: NodeContext): Promise<NodeResult> {
+        // Business logic here
+    }
+}
+```
+
+### Registry Usage
+```typescript
+const registry = new NodeRegistry();
+registry.register("IsLabeledNode", new IsLabeledNode());
+registry.register("UtxoRouterNode", new UtxoRouterNode());
+
+// Later, when executing workflow:
+const node = registry.get("IsLabeledNode");
+const result = await node.execute(context);
+```
+
+## What We're Trying to Achieve
+
+### 1. **Workflow Engine** (Next Step)
+- Engine that consumes the tree configuration
+- Executes nodes based on routing logic
+- Handles the flow between nodes based on `result.routingKey`
+- Manages error handling ("continue on fail" vs "terminate")
+
+### 2. **Complete Workflow Execution**
+- Parse tree configuration
+- Look up nodes in registry
+- Execute nodes and get routing keys
+- Route to next node based on branches
+- Track execution path for auditability
+
+### 3. **Actions System**
+- Side effects when exiting nodes
+- Logging, notifications, external API calls
+- Integrated with node execution
+
+### 4. **Error Handling & Audit Trail**
+- Configurable error handling per node
+- Complete execution trace
+- Performance metrics
+- Error aggregation and reporting
+
+## Key Design Principles
+
+### 1. **Type Safety First**
+- Compile-time validation of routing keys
+- Perfect intellisense for developers
+- Type-safe node registration and execution
+
+### 2. **Separation of Concerns**
+- Nodes handle business logic only
+- Registry handles node management
+- Workflow engine handles orchestration
+- Configuration drives behavior
+
+### 3. **Extensibility**
+- Easy to add new node types
+- Plugin architecture for actions
+- Flexible routing logic
+- Service injection for dependencies
+
+### 4. **Developer Experience**
+- Auto-generated names prevent typos
+- Discriminated unions provide perfect intellisense
+- Clear error messages
+- Easy testing and mocking
+
+## Current Status
+✅ **Type system with perfect intellisense** - Complete
+✅ **Node architecture** - Complete  
+✅ **Node registry** - Complete
+✅ **Configuration system** - Complete
+🔄 **Workflow engine** - Next to implement
+⏳ **Actions system** - Planned
+⏳ **Error handling & audit** - Planned
+
+## Next Steps
+1. **Implement Workflow Engine** that consumes tree config and executes nodes
+2. **Add Actions System** for side effects
+3. **Implement Error Handling** with configurable behavior
+4. **Add Audit Trail** for execution tracking
+5. **Create Testing Framework** for workflows
+
+## Technical Notes
+- Uses TypeScript 5.x with strict mode
+- Jest for testing
+- Node.js runtime
+- ES2020 target
+- CommonJS modules
